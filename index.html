@@ -1,0 +1,1572 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Wink. Graphing Calculator</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Urbanist', 'system-ui', 'sans-serif'],
+            math: ['"STIX Two Math"', 'Cambria Math', 'serif'],
+          }
+        }
+      }
+    };
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=STIX+Two+Text:ital,wght@0,400;0,600;1,400;1,600&family=Urbanist:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --font-math: "STIX Two Math", "STIX Two Text", "Cambria Math", Georgia, serif;
+    }
+
+    body {
+      font-family: 'Urbanist', system-ui, sans-serif;
+      overscroll-behavior: none;
+    }
+
+    /* Animated Wink logo */
+    .wink-logo {
+      display: inline-flex;
+      align-items: baseline;
+      font-weight: 800;
+      letter-spacing: -0.04em;
+      cursor: pointer;
+      user-select: none;
+      line-height: 1;
+    }
+    .wink-i-wrap {
+      position: relative;
+      display: inline-block;
+    }
+    .wink-dot {
+      position: absolute;
+      width: 0.24em;
+      height: 0.24em;
+      border-radius: 9999px;
+      background: currentColor;
+      left: 50%;
+      top: 0.04em;
+      transform: translateX(-50%) scaleY(1);
+      transform-origin: center center;
+    }
+    .wink-animate .wink-dot {
+      animation: winkBlink 0.55s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    @keyframes winkBlink {
+      0%, 100% { transform: translateX(-50%) scaleY(1); }
+      35% { transform: translateX(-50%) scaleY(0.12) scaleX(1.35); }
+      65% { transform: translateX(-50%) scaleY(1.08) scaleX(0.95); }
+    }
+
+    /* Expression input overlay */
+    .expr-stack {
+      position: relative;
+      display: flex;
+      align-items: center;
+      min-height: 44px;
+      width: 100%;
+      cursor: text;
+    }
+    .expr-input-overlay {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      z-index: 2;
+      cursor: text;
+      caret-color: transparent;
+      font-size: 16px;
+    }
+    .expr-pretty-display {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      min-height: 28px;
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 1px;
+      font-family: var(--font-math);
+      font-size: 1.25rem;
+      line-height: 1.3;
+      pointer-events: none;
+      word-break: break-word;
+    }
+    .expr-placeholder {
+      font-family: 'Urbanist', system-ui, sans-serif;
+      font-size: 0.9rem;
+      font-weight: 500;
+      opacity: 0.45;
+      pointer-events: none;
+    }
+
+    /* Math tokens & stacked fractions */
+    .math-var {
+      font-style: italic;
+      padding: 0 0.04em;
+    }
+    .math-fn {
+      font-style: normal;
+      padding: 0 0.06em;
+    }
+    .math-num {
+      font-style: normal;
+    }
+    .math-op {
+      font-style: normal;
+      padding: 0 0.22em;
+    }
+    .math-paren {
+      display: inline-flex;
+      align-items: center;
+      font-style: normal;
+      transform-origin: center;
+      padding: 0 0.03em;
+    }
+    .math-paren.tall {
+      font-size: 1.45em;
+      line-height: 0.9;
+      font-weight: 300;
+    }
+    .math-frac {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      vertical-align: middle;
+      margin: 0 0.16em;
+      font-size: 0.86em;
+      line-height: 1.1;
+    }
+    .math-frac-num {
+      padding: 0 0.22em 0.08em;
+      border-bottom: 1.5px solid currentColor;
+      text-align: center;
+      min-width: 1.1em;
+    }
+    .math-frac-den {
+      padding: 0.08em 0.22em 0;
+      text-align: center;
+      min-width: 1.1em;
+    }
+
+    /* Clean blinking custom math caret */
+    .math-caret {
+      display: inline-block;
+      width: 1.8px;
+      height: 1.18em;
+      background-color: #3b82f6;
+      margin-left: 2px;
+      vertical-align: middle;
+      border-radius: 1px;
+      animation: caretBlink 1s step-end infinite;
+    }
+    @keyframes caretBlink {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0; }
+    }
+
+    /* Keypad slide transition */
+    #mathKeypad {
+      transition: transform 0.22s ease, opacity 0.22s ease;
+    }
+    #mathKeypad.keypad-closed {
+      display: none;
+    }
+
+    /* Subtle scrollbars */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 999px; }
+
+    /* Error tooltip */
+    .err-tooltip-wrap:hover .err-tooltip {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateY(0);
+    }
+    .err-tooltip {
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(4px);
+      transition: opacity 0.15s ease, transform 0.15s ease;
+    }
+
+    /* Range slider styling */
+    input[type="range"].wink-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 5px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.35);
+      outline: none;
+    }
+    input[type="range"].wink-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 999px;
+      background: #3b82f6;
+      border: 2px solid #fff;
+      cursor: pointer;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+  </style>
+</head>
+<body class="h-screen w-screen overflow-hidden bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 flex flex-col">
+
+  <!-- Top Navigation Bar -->
+  <header class="shrink-0 h-14 px-3 sm:px-4 flex items-center justify-between border-b border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 backdrop-blur z-20">
+    <!-- Left: Animated Wink Wordmark -->
+    <div class="flex items-center gap-3">
+      <button id="winkLogo" type="button" title="Reset to Home" class="wink-logo text-2xl sm:text-[26px] text-slate-900 dark:text-white wink-animate">
+        <span>w</span><span class="wink-i-wrap"><span>ı</span><span class="wink-dot"></span></span><span>nk</span><span class="text-blue-500">.</span>
+      </button>
+    </div>
+
+    <!-- Center: Plane Switcher -->
+    <div class="flex items-center p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+      <button id="modeCartesianBtn" type="button" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all">
+        x–y Plane
+      </button>
+      <button id="modeComplexBtn" type="button" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all">
+        Argand (z)
+      </button>
+    </div>
+
+    <!-- Right: Actions -->
+    <div class="flex items-center gap-2">
+      <button id="themeToggleBtn" type="button" title="Toggle Dark/Light Mode" class="p-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors">
+        <svg id="themeIconSun" class="w-4 h-4 hidden dark:block text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="4"></circle>
+          <path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41"></path>
+        </svg>
+        <svg id="themeIconMoon" class="w-4 h-4 block dark:hidden text-slate-700" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"></path>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 min-h-0 flex flex-col md:flex-row relative">
+
+    <!-- Left Panel: Expressions & Sliders -->
+    <aside class="w-full md:w-[390px] lg:w-[420px] shrink-0 h-[44%] md:h-full flex flex-col border-b md:border-b-0 md:border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 z-10">
+
+      <!-- Expression Toolbar -->
+      <div class="shrink-0 h-11 px-3 flex items-center justify-between border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900">
+        <button id="addExprBtn" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold transition-colors">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <path d="M12 5v14M5 12h14"></path>
+          </svg>
+          Add
+        </button>
+        <button id="clearAllBtn" type="button" class="text-xs font-medium text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 px-2 py-1 rounded-lg hover:bg-slate-200/60 dark:hover:bg-slate-800 transition-colors">
+          Clear
+        </button>
+      </div>
+
+      <!-- Scrollable Expressions + Sliders -->
+      <div class="flex-1 overflow-y-auto min-h-0">
+        <div id="expressionList" class="divide-y divide-slate-200 dark:divide-slate-800"></div>
+        <div id="sliderContainer" class="p-3 space-y-2.5 empty:hidden border-t border-slate-200 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-900/60"></div>
+      </div>
+
+      <!-- Bottom Keyboard Bar -->
+      <div class="shrink-0 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/95">
+        <div class="h-11 px-3 flex items-center justify-between gap-2">
+          <select id="keypadCategory" class="flex-1 h-8 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <option value="main">123 — Main</option>
+            <option value="abc">ABC — Letters</option>
+            <option value="trig">Trig — Functions</option>
+            <option value="complex" id="optComplex">Complex (z, i, arg)</option>
+            <option value="calc">Calc — d/dx, ∫, Σ</option>
+            <option value="misc">Misc — π, e, |x|</option>
+          </select>
+
+          <button id="toggleKeypadBtn" type="button" title="Toggle Math Keypad" class="p-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors">
+            <!-- Keyboard SVG Icon (no text label) -->
+            <svg class="w-5 h-5 text-slate-700 dark:text-slate-200" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+              <rect x="2" y="5" width="20" height="14" rx="2.5"></rect>
+              <path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 12.5h.01M10 12.5h.01M14 12.5h.01M18 12.5h.01M8 16h8" stroke-linecap="round"></path>
+            </svg>
+          </button>
+        </div>
+
+        <!-- Keypad Grid -->
+        <div id="mathKeypad" class="keypad-closed p-2.5 pt-1 border-t border-slate-200 dark:border-slate-800 bg-slate-100/70 dark:bg-slate-950/60"></div>
+      </div>
+    </aside>
+
+    <!-- Right Panel: Graph Canvas -->
+    <section class="flex-1 min-h-0 relative bg-white dark:bg-slate-950 overflow-hidden">
+      <canvas id="graphCanvas"></canvas>
+
+      <!-- Floating Canvas Controls -->
+      <div class="absolute right-3 bottom-3 flex flex-col gap-1.5 z-10">
+        <button id="zoomInBtn" type="button" title="Zoom In" class="w-9 h-9 rounded-xl bg-white/90 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-700 shadow-sm hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center text-lg font-bold">+</button>
+        <button id="zoomOutBtn" type="button" title="Zoom Out" class="w-9 h-9 rounded-xl bg-white/90 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-700 shadow-sm hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center text-lg font-bold">−</button>
+        <button id="resetViewBtn" type="button" title="Center View" class="w-9 h-9 rounded-xl bg-white/90 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-700 shadow-sm hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="7"></circle>
+            <circle cx="12" cy="12" r="2" fill="currentColor"></circle>
+          </svg>
+        </button>
+      </div>
+
+      <!-- Coordinate Readout -->
+      <div id="coordReadout" class="absolute left-3 bottom-3 px-2.5 py-1 rounded-lg bg-white/85 dark:bg-slate-900/85 border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-600 dark:text-slate-300 pointer-events-none tabular-nums">
+        (0.00, 0.00)
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // ---------- Core State ----------
+    const COLORS = ['#3b82f6', '#ef4444', '#10b981', '#f59e0b', '#a855f7', '#06b6d4', '#ec4899'];
+    const RESERVED_NAMES = new Set([
+      'x', 'y', 'z', 'i', 'e', 'pi', 'sin', 'cos', 'tan', 'csc', 'sec', 'cot',
+      'asin', 'acos', 'atan', 'acsc', 'asec', 'acot', 'sinh', 'cosh', 'tanh', 'ln', 'log', 'exp',
+      'sqrt', 'abs', 'floor', 'ceil', 'round', 'Re', 'Im', 'arg', 'conj',
+      'int', 'sum', 'd', 'dx'
+    ]);
+
+    const state = {
+      mode: 'cartesian', // default x–y Plane
+      nextId: 2,
+      activeExprId: 1,
+      view: { centerX: 0, centerY: 0, scale: 58 },
+      expressions: [
+        { id: 1, text: '', color: COLORS[0], visible: true, error: null, compiled: null, calcValue: null }
+      ],
+      params: {},         // { d: 1 }
+      slidersActive: new Set(),
+      sliderMeta: {},     // { d: { min: -10, max: 10, step: 0.1, speed: 1, mode: 'bounce' } }
+      sliderDirs: {},     // { d: 1 | -1 }
+      sliderRafIds: {},   // { d: rafId }
+      sliderLastTs: {},   // { d: timestamp }
+      drag: { active: false, startX: 0, startY: 0, startCX: 0, startCY: 0 }
+    };
+
+    // ---------- DOM Refs ----------
+    const winkLogo = document.getElementById('winkLogo');
+    const modeCartesianBtn = document.getElementById('modeCartesianBtn');
+    const modeComplexBtn = document.getElementById('modeComplexBtn');
+    const themeToggleBtn = document.getElementById('themeToggleBtn');
+    const addExprBtn = document.getElementById('addExprBtn');
+    const clearAllBtn = document.getElementById('clearAllBtn');
+    const expressionListEl = document.getElementById('expressionList');
+    const sliderContainerEl = document.getElementById('sliderContainer');
+    const toggleKeypadBtn = document.getElementById('toggleKeypadBtn');
+    const keypadCategory = document.getElementById('keypadCategory');
+    const optComplex = document.getElementById('optComplex');
+    const mathKeypad = document.getElementById('mathKeypad');
+    const canvas = document.getElementById('graphCanvas');
+    const ctx = canvas.getContext('2d');
+    const zoomInBtn = document.getElementById('zoomInBtn');
+    const zoomOutBtn = document.getElementById('zoomOutBtn');
+    const resetViewBtn = document.getElementById('resetViewBtn');
+    const coordReadout = document.getElementById('coordReadout');
+
+    // ---------- Complex Number Helpers ----------
+    const C = {
+      add: (a, b) => [a[0] + b[0], a[1] + b[1]],
+      sub: (a, b) => [a[0] - b[0], a[1] - b[1]],
+      mul: (a, b) => [a[0] * b[0] - a[1] * b[1], a[0] * b[1] + a[1] * b[0]],
+      div: (a, b) => {
+        const d = b[0] * b[0] + b[1] * b[1];
+        if (d < 1e-18) return [NaN, NaN];
+        return [(a[0] * b[0] + a[1] * b[1]) / d, (a[1] * b[0] - a[0] * b[1]) / d];
+      },
+      abs: (a) => Math.hypot(a[0], a[1]),
+      arg: (a) => Math.atan2(a[1], a[0]),
+      conj: (a) => [a[0], -a[1]],
+      re: (a) => a[0],
+      im: (a) => a[1]
+    };
+
+    // ---------- Wink Animation & Home Reset ----------
+    function replayWinkAnimation() {
+      winkLogo.classList.remove('wink-animate');
+      void winkLogo.offsetWidth;
+      winkLogo.classList.add('wink-animate');
+    }
+
+    function resetToHomePage() {
+      Object.keys(state.sliderRafIds).forEach((name) => stopSliderAnim(name));
+      state.mode = 'cartesian';
+      state.nextId = 2;
+      state.activeExprId = 1;
+      state.view = { centerX: 0, centerY: 0, scale: 58 };
+      state.expressions = [
+        { id: 1, text: '', color: COLORS[0], visible: true, error: null, compiled: null, calcValue: null }
+      ];
+      state.params = {};
+      state.slidersActive = new Set();
+      state.sliderMeta = {};
+      state.sliderDirs = {};
+      if (mathKeypad) mathKeypad.classList.add('keypad-closed');
+      updateModeButtons();
+      buildKeyboard();
+      renderExpressionList();
+      replayWinkAnimation();
+    }
+
+    winkLogo.addEventListener('click', resetToHomePage);
+    winkLogo.addEventListener('mouseenter', replayWinkAnimation);
+
+    // ---------- Theme Toggle ----------
+    themeToggleBtn.addEventListener('click', () => {
+      document.documentElement.classList.toggle('dark');
+      render();
+    });
+
+    // ---------- Mode Buttons ----------
+    function updateModeButtons() {
+      const activeCls = 'bg-white dark:bg-slate-950 text-slate-900 dark:text-white shadow-sm';
+      const inactiveCls = 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white';
+      modeCartesianBtn.className = `px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all ${state.mode === 'cartesian' ? activeCls : inactiveCls}`;
+      modeComplexBtn.className = `px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all ${state.mode === 'complex' ? activeCls : inactiveCls}`;
+      if (optComplex) {
+        optComplex.hidden = state.mode !== 'complex';
+        if (state.mode !== 'complex' && keypadCategory.value === 'complex') {
+          keypadCategory.value = 'main';
+        }
+      }
+    }
+
+    modeCartesianBtn.addEventListener('click', () => {
+      state.mode = 'cartesian';
+      state.view.centerX = 0;
+      state.view.centerY = 0;
+      updateModeButtons();
+      buildKeyboard();
+      renderExpressionList();
+    });
+
+    modeComplexBtn.addEventListener('click', () => {
+      state.mode = 'complex';
+      state.view.centerX = 1.5;
+      state.view.centerY = 0;
+      updateModeButtons();
+      buildKeyboard();
+      renderExpressionList();
+    });
+
+    // ---------- Auto Pi Conversion ----------
+    function autoConvertPi(input) {
+      const pos = input.selectionStart;
+      const before = input.value;
+      const after = before.replace(/(?<![a-zA-Z])pi(?![a-zA-Z])/gi, 'π');
+      if (after !== before) {
+        const diff = before.length - after.length;
+        input.value = after;
+        try {
+          input.setSelectionRange(Math.max(0, pos - diff), Math.max(0, pos - diff));
+        } catch (_) {}
+      }
+    }
+
+    // ---------- Plane Mismatch Detection ----------
+    function detectModeMismatch(text) {
+      try {
+        if (!text || !text.trim()) return null;
+        const t = text.trim();
+        const hasComplex =
+          /\b(arg|Re|Im|conj)\s*\(/i.test(t) ||
+          /(^|[^a-zA-Z])z(?=$|[^a-zA-Z])/.test(t) ||
+          /(^|[^a-zA-Z])i(?=$|[^a-zA-Z])/.test(t);
+        const hasCartesian =
+          /^\s*y\s*=/i.test(t) ||
+          /\b(d\/dx|int|sum)\s*\(/i.test(t) ||
+          (/(^|[^a-zA-Z])x(?=$|[^a-zA-Z])/.test(t) && !hasComplex);
+
+        if (state.mode === 'cartesian' && hasComplex) {
+          return {
+            targetMode: 'complex',
+            label: 'Argand (z)',
+            message: 'Complex expression detected on x–y Plane.'
+          };
+        }
+        if (state.mode === 'complex' && hasCartesian) {
+          return {
+            targetMode: 'cartesian',
+            label: 'x–y Plane',
+            message: 'Real x–y function detected on Argand (z) plane.'
+          };
+        }
+        return null;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    function updateModeMismatchWarning(expr, wrap) {
+      if (!wrap || !expr) return;
+      const mismatch = detectModeMismatch(expr.text);
+      const textEl = wrap.querySelector('span');
+      const btnEl = wrap.querySelector('button');
+      if (mismatch) {
+        if (textEl) textEl.textContent = mismatch.message;
+        if (btnEl) {
+          btnEl.textContent = `Switch to ${mismatch.label}`;
+          btnEl.dataset.targetMode = mismatch.targetMode;
+        }
+        wrap.classList.remove('hidden');
+        wrap.classList.add('flex');
+      } else {
+        wrap.classList.add('hidden');
+        wrap.classList.remove('flex');
+      }
+    }
+
+    // ---------- Pretty Math Renderer (Stacked Fractions w/ Balanced Parens) ----------
+    function escapeHtml(s) {
+      return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    function stripOuterParens(s) {
+      let str = s.trim();
+      while (str.startsWith('(') && str.endsWith(')')) {
+        let depth = 0;
+        let wrapsAll = true;
+        for (let i = 0; i < str.length; i++) {
+          if (str[i] === '(') depth++;
+          else if (str[i] === ')') depth--;
+          if (depth === 0 && i < str.length - 1) {
+            wrapsAll = false;
+            break;
+          }
+        }
+        if (wrapsAll) str = str.slice(1, -1).trim();
+        else break;
+      }
+      return str;
+    }
+
+    function findMatchingParenLeft(s, closeIdx) {
+      let depth = 0;
+      for (let i = closeIdx; i >= 0; i--) {
+        if (s[i] === ')') depth++;
+        else if (s[i] === '(') {
+          depth--;
+          if (depth === 0) return i;
+        }
+      }
+      return 0;
+    }
+
+    function findMatchingParenRight(s, openIdx) {
+      let depth = 0;
+      for (let i = openIdx; i < s.length; i++) {
+        if (s[i] === '(') depth++;
+        else if (s[i] === ')') {
+          depth--;
+          if (depth === 0) return i;
+        }
+      }
+      return s.length - 1;
+    }
+
+    function findTopLevelSlash(s) {
+      let depth = 0;
+      for (let i = 0; i < s.length; i++) {
+        if (s[i] === '(') depth++;
+        else if (s[i] === ')') depth--;
+        else if (s[i] === '/' && depth === 0) {
+          // skip d/dx
+          if (i >= 1 && s[i - 1] === 'd' && s.slice(i, i + 3) === '/dx') continue;
+          return i;
+        }
+      }
+      return -1;
+    }
+
+    function formatMathFragment(raw) {
+      const s = raw.trim();
+      if (!s) return '';
+
+      // Handle top-level division respecting balanced parentheses
+      const slashIdx = findTopLevelSlash(s);
+      if (slashIdx > 0 && slashIdx < s.length - 1) {
+        // Expand numerator backward across contiguous atom or balanced (...)
+        let leftStart = slashIdx - 1;
+        while (leftStart >= 0 && s[leftStart] === ' ') leftStart--;
+        if (leftStart >= 0 && s[leftStart] === ')') {
+          leftStart = findMatchingParenLeft(s, leftStart);
+          // include function name before paren if any
+          while (leftStart > 0 && /[a-zA-Z]/.test(s[leftStart - 1])) leftStart--;
+        } else {
+          while (leftStart >= 0 && !['+', '-', '=', '<', '>', ',', '('].includes(s[leftStart])) {
+            leftStart--;
+          }
+          leftStart++;
+        }
+
+        // Expand denominator forward
+        let rightEnd = slashIdx + 1;
+        while (rightEnd < s.length && s[rightEnd] === ' ') rightEnd++;
+        if (rightEnd < s.length && s[rightEnd] === '(') {
+          rightEnd = findMatchingParenRight(s, rightEnd) + 1;
+        } else {
+          while (rightEnd < s.length && !['+', '-', '=', '<', '>', ',', ')', '/'].includes(s[rightEnd])) {
+            rightEnd++;
+          }
+        }
+
+        const before = s.slice(0, leftStart);
+        const num = stripOuterParens(s.slice(leftStart, slashIdx));
+        const den = stripOuterParens(s.slice(slashIdx + 1, rightEnd));
+        const after = s.slice(rightEnd);
+
+        return (
+          formatMathFragment(before) +
+          `<span class="math-frac"><span class="math-frac-num">${formatMathFragment(num) || '&nbsp;'}</span><span class="math-frac-den">${formatMathFragment(den) || '&nbsp;'}</span></span>` +
+          formatMathFragment(after)
+        );
+      }
+
+      // Tokenize symbols, functions, variables, operators
+      let out = '';
+      let i = 0;
+      while (i < s.length) {
+        const ch = s[i];
+        if (ch === ' ') {
+          i++;
+          continue;
+        }
+        // Check function names
+        const slice = s.slice(i);
+        const fnMatch = slice.match(/^(arg|Re|Im|conj|sin|cos|tan|csc|sec|cot|asin|acos|atan|acsc|asec|acot|sinh|cosh|tanh|ln|log|exp|sqrt|abs|int|sum)(?![a-zA-Z])/);
+        if (fnMatch) {
+          const word = fnMatch[1];
+          const displayWord = word === 'sqrt' ? '√' : word === 'int' ? '∫' : word === 'sum' ? 'Σ' : word;
+          out += `<span class="math-fn">${displayWord}</span>`;
+          i += word.length;
+          continue;
+        }
+        if (ch === '(' || ch === ')') {
+          const hasTall = s.includes('/');
+          out += `<span class="math-paren${hasTall ? ' tall' : ''}">${ch}</span>`;
+          i++;
+          continue;
+        }
+        if (ch === '-') {
+          out += `<span class="math-op">−</span>`;
+          i++;
+          continue;
+        }
+        if (ch === '*') {
+          out += `<span class="math-op">·</span>`;
+          i++;
+          continue;
+        }
+        if (['+', '=', '<', '>'].includes(ch)) {
+          out += `<span class="math-op">${escapeHtml(ch)}</span>`;
+          i++;
+          continue;
+        }
+        if (/[0-9.]/.test(ch)) {
+          out += `<span class="math-num">${ch}</span>`;
+          i++;
+          continue;
+        }
+        if (ch === 'π') {
+          out += `<span class="math-num">π</span>`;
+          i++;
+          continue;
+        }
+        if (/[a-zA-Z]/.test(ch)) {
+          out += `<span class="math-var">${ch}</span>`;
+          i++;
+          continue;
+        }
+        out += escapeHtml(ch);
+        i++;
+      }
+      return out;
+    }
+
+    function renderPrettyMath(text, isFocused) {
+      if (!text) {
+        return isFocused ? '<span class="math-caret"></span>' : '';
+      }
+      return formatMathFragment(text) + (isFocused ? '<span class="math-caret"></span>' : '');
+    }
+
+    // ---------- Expression Compiler & Parameter Detection ----------
+    function preprocessMathJS(raw) {
+      let s = raw.trim()
+        .replace(/π/g, '(Math.PI)')
+        .replace(/−/g, '-')
+        .replace(/×/g, '*')
+        .replace(/·/g, '*')
+        .replace(/\^/g, '**');
+      // Implicit multiplication: 2x -> 2*x, )( -> )*(, 2( -> 2*(
+      s = s.replace(/(\d)([a-zA-Z(])/g, '$1*$2');
+      s = s.replace(/(\))([a-zA-Z0-9(])/g, '$1*$2');
+      return s;
+    }
+
+    function isIncompleteExpression(raw) {
+      const t = raw.trim();
+      if (!t) return true;
+      if (/[+\-−*/^=,(]$/.test(t)) return true;
+      let depth = 0;
+      for (const ch of t) {
+        if (ch === '(') depth++;
+        else if (ch === ')') depth--;
+      }
+      return depth > 0;
+    }
+
+    function extractFreeParams(text) {
+      const cleaned = text.replace(/\b(arg|Re|Im|conj|sin|cos|tan|csc|sec|cot|asin|acos|atan|acsc|asec|acot|sinh|cosh|tanh|ln|log|exp|sqrt|abs|int|sum|pi|dx)\b/gi, ' ');
+      const found = new Set();
+      const matches = cleaned.match(/[a-zA-Z]/g) || [];
+      for (const m of matches) {
+        if (!RESERVED_NAMES.has(m)) found.add(m);
+      }
+      return found;
+    }
+
+    function compileExpression(expr) {
+      expr.error = null;
+      expr.compiled = null;
+      expr.calcValue = null;
+
+      const raw = (expr.text || '').trim();
+      if (!raw) return;
+
+      // Smart typing grace period: don't flash errors while mid-typing
+      if (isIncompleteExpression(raw)) return;
+
+      try {
+        // Inline calculus: d/dx(expr, x0)
+        const derivMatch = raw.match(/^d\/dx\s*\((.+),\s*([^,]+)\)$/i);
+        if (derivMatch) {
+          const body = preprocessMathJS(derivMatch[1]);
+          const x0 = Number(evalReal(derivMatch[2], 0));
+          const f = (x) => evalReal(body, x);
+          const h = 1e-5;
+          expr.calcValue = (f(x0 + h) - f(x0 - h)) / (2 * h);
+          return;
+        }
+
+        // Inline definite integral: int(expr, a, b)
+        const intMatch = raw.match(/^int\s*\((.+),\s*([^,]+),\s*([^,]+)\)$/i);
+        if (intMatch) {
+          const body = preprocessMathJS(intMatch[1]);
+          const a = Number(evalReal(intMatch[2], 0));
+          const b = Number(evalReal(intMatch[3], 0));
+          const n = 200;
+          const h = (b - a) / n;
+          let sum = 0;
+          for (let i = 0; i <= n; i++) {
+            const w = (i === 0 || i === n) ? 1 : (i % 2 === 0 ? 2 : 4);
+            sum += w * evalReal(body, a + i * h);
+          }
+          expr.calcValue = (h / 3) * sum;
+          return;
+        }
+
+        if (state.mode === 'cartesian') {
+          let rhs = raw;
+          if (raw.includes('=')) {
+            const parts = raw.split('=');
+            if (parts[0].trim().toLowerCase() === 'y') {
+              rhs = parts.slice(1).join('=').trim();
+            } else {
+              // Implicit equation f(x, y) = 0
+              const jsBody = preprocessMathJS(`(${parts[0]}) - (${parts.slice(1).join('=')})`);
+              const fn = buildRealFn(jsBody, true);
+              expr.compiled = { type: 'implicit', fn };
+              return;
+            }
+          }
+          const jsBody = preprocessMathJS(rhs);
+          const fn = buildRealFn(jsBody, false);
+          // Smoke test
+          fn(0);
+          expr.compiled = { type: 'explicit', fn };
+        } else {
+          // Complex mode: evaluate locus |F(x,y)| = 0 using simple arg/abs/Re/Im parser
+          if (!raw.includes('=')) {
+            expr.error = 'Use "=" to define a complex locus (e.g., arg(z) = π/4)';
+            return;
+          }
+          const [lhs, ...rest] = raw.split('=');
+          const rhs = rest.join('=');
+          const fn = buildComplexImplicitFn(lhs.trim(), rhs.trim());
+          fn(0, 0);
+          expr.compiled = { type: 'complex-implicit', fn };
+        }
+      } catch (err) {
+        expr.error = 'Check syntax in your expression.';
+      }
+    }
+
+    function buildRealFn(jsBody, includeY) {
+      const paramNames = Object.keys(state.params);
+      const args = includeY ? ['x', 'y', ...paramNames] : ['x', ...paramNames];
+      const wrapped = `
+        const sin=Math.sin, cos=Math.cos, tan=Math.tan,
+              csc=(v)=>1/Math.sin(v), sec=(v)=>1/Math.cos(v), cot=(v)=>1/Math.tan(v),
+              asin=Math.asin, acos=Math.acos, atan=Math.atan,
+              acsc=(v)=>Math.asin(1/v), asec=(v)=>Math.acos(1/v), acot=(v)=>Math.PI/2 - Math.atan(v),
+              sinh=Math.sinh, cosh=Math.cosh, tanh=Math.tanh,
+              ln=Math.log, log=Math.log10, exp=Math.exp,
+              sqrt=Math.sqrt, abs=Math.abs, e=Math.E;
+        return (${jsBody});
+      `;
+      const rawFn = new Function(...args, wrapped);
+      return includeY
+        ? (x, y) => rawFn(x, y, ...paramNames.map((p) => state.params[p]))
+        : (x) => rawFn(x, ...paramNames.map((p) => state.params[p]));
+    }
+
+    function evalReal(jsBody, xVal) {
+      return buildRealFn(preprocessMathJS(jsBody), false)(xVal);
+    }
+
+    function buildComplexImplicitFn(lhs, rhs) {
+      const toC = (str) => {
+        let s = str
+          .replace(/π/g, 'Math.PI')
+          .replace(/−/g, '-')
+          .replace(/\bRe\s*\(/gi, 'Re(')
+          .replace(/\bIm\s*\(/gi, 'Im(')
+          .replace(/\barg\s*\(/gi, 'arg(')
+          .replace(/\bconj\s*\(/gi, 'conj(')
+          .replace(/\babs\s*\(/gi, 'cAbs(');
+        return s;
+      };
+      const paramNames = Object.keys(state.params);
+      const rawFn = new Function('x', 'y', ...paramNames, `
+        const z = [x, y];
+        const i = [0, 1];
+        const C = {
+          add:(a,b)=>[a[0]+b[0],a[1]+b[1]],
+          sub:(a,b)=>[a[0]-b[0],a[1]-b[1]],
+          mul:(a,b)=>[a[0]*b[0]-a[1]*b[1],a[0]*b[1]+a[1]*b[0]],
+          div:(a,b)=>{const d=b[0]*b[0]+b[1]*b[1];return d<1e-18?[NaN,NaN]:[(a[0]*b[0]+a[1]*b[1])/d,(a[1]*b[0]-a[0]*b[1])/d];},
+          abs:(a)=>Math.hypot(a[0],a[1])
+        };
+        const Re=(v)=>Array.isArray(v)?v[0]:v;
+        const Im=(v)=>Array.isArray(v)?v[1]:0;
+        const arg=(v)=>Array.isArray(v)?Math.atan2(v[1],v[0]):0;
+        const conj=(v)=>Array.isArray(v)?[v[0],-v[1]]:[v,0];
+        const cAbs=(v)=>Array.isArray(v)?Math.hypot(v[0],v[1]):Math.abs(v);
+        const _eval = (expr) => {
+          const m = expr.match(/^arg\\(z\\)$/i);
+          if (m) return Math.atan2(y, x);
+          const m2 = expr.match(/^Re\\(z\\)$/i);
+          if (m2) return x;
+          const m3 = expr.match(/^Im\\(z\\)$/i);
+          if (m3) return y;
+          return NaN;
+        };
+        const L = (() => { try { return (${toC(lhs)}); } catch(_) { return _eval(${JSON.stringify(lhs)}); } })();
+        const R = (() => { try { return (${toC(rhs)}); } catch(_) { return _eval(${JSON.stringify(rhs)}); } })();
+        const lv = Array.isArray(L) ? Math.hypot(L[0], L[1]) : Number(L);
+        const rv = Array.isArray(R) ? Math.hypot(R[0], R[1]) : Number(R);
+        return lv - rv;
+      `);
+      return (x, y) => rawFn(x, y, ...paramNames.map((p) => state.params[p]));
+    }
+
+    function compileAll() {
+      const neededParams = new Set();
+      state.expressions.forEach((expr) => {
+        if (expr.text && expr.text.trim()) {
+          extractFreeParams(expr.text).forEach((p) => neededParams.add(p));
+        }
+      });
+
+      let slidersChanged = false;
+      neededParams.forEach((p) => {
+        if (!(p in state.params)) {
+          state.params[p] = 1;
+          state.sliderMeta[p] = { min: -10, max: 10, step: 0.1, speed: 1, mode: 'bounce' };
+          state.sliderDirs[p] = 1;
+          slidersChanged = true;
+        }
+      });
+      Object.keys(state.params).forEach((p) => {
+        if (!neededParams.has(p)) {
+          stopSliderAnim(p);
+          delete state.params[p];
+          delete state.sliderMeta[p];
+          delete state.sliderDirs[p];
+          slidersChanged = true;
+        }
+      });
+
+      state.expressions.forEach((expr) => compileExpression(expr));
+      updateCalcBadges();
+      if (slidersChanged) renderSliders();
+    }
+
+    function updateCalcBadges() {
+      state.expressions.forEach((expr) => {
+        const badge = document.querySelector(`[data-calc-badge="${expr.id}"]`);
+        if (!badge) return;
+        if (typeof expr.calcValue === 'number' && Number.isFinite(expr.calcValue)) {
+          badge.textContent = `= ${Number(expr.calcValue.toFixed(6))}`;
+          badge.classList.remove('hidden');
+        } else {
+          badge.classList.add('hidden');
+        }
+      });
+    }
+
+    // ---------- Smooth rAF Variable Sliders ----------
+    function stopSliderAnim(name) {
+      if (state.sliderRafIds[name]) {
+        cancelAnimationFrame(state.sliderRafIds[name]);
+        delete state.sliderRafIds[name];
+      }
+      delete state.sliderLastTs[name];
+      state.slidersActive.delete(name);
+    }
+
+    function startSliderAnim(name) {
+      if (state.slidersActive.has(name)) return;
+      state.slidersActive.add(name);
+      state.sliderLastTs[name] = performance.now();
+
+      function tick(ts) {
+        if (!state.slidersActive.has(name)) return;
+        const meta = state.sliderMeta[name];
+        if (!meta) return;
+        const dt = Math.min(0.05, (ts - (state.sliderLastTs[name] || ts)) / 1000);
+        state.sliderLastTs[name] = ts;
+
+        const range = Math.max(0.01, meta.max - meta.min);
+        const speedPerSec = (range / 5) * meta.speed; // full sweep in ~5s at 1x
+        let dir = state.sliderDirs[name] || 1;
+        let next = state.params[name] + dir * speedPerSec * dt;
+
+        if (meta.mode === 'bounce') {
+          if (next >= meta.max) {
+            next = meta.max;
+            dir = -1;
+          } else if (next <= meta.min) {
+            next = meta.min;
+            dir = 1;
+          }
+          state.sliderDirs[name] = dir;
+        } else {
+          if (next > meta.max) next = meta.min;
+        }
+
+        state.params[name] = next;
+        const rangeInput = document.querySelector(`[data-slider-range="${name}"]`);
+        const numInput = document.querySelector(`[data-slider-num="${name}"]`);
+        if (rangeInput) rangeInput.value = next;
+        if (numInput) numInput.value = Number(next.toFixed(2));
+        render();
+        state.sliderRafIds[name] = requestAnimationFrame(tick);
+      }
+
+      state.sliderRafIds[name] = requestAnimationFrame(tick);
+    }
+
+    function renderSliders() {
+      sliderContainerEl.innerHTML = '';
+      Object.keys(state.params).forEach((name) => {
+        const meta = state.sliderMeta[name];
+        const card = document.createElement('div');
+        card.className = 'p-2.5 rounded-xl bg-white dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 space-y-2';
+
+        const top = document.createElement('div');
+        top.className = 'flex items-center justify-between gap-2';
+
+        const left = document.createElement('div');
+        left.className = 'flex items-center gap-2';
+
+        const playBtn = document.createElement('button');
+        playBtn.type = 'button';
+        playBtn.className = 'w-7 h-7 rounded-lg bg-blue-600 hover:bg-blue-500 text-white flex items-center justify-center text-xs font-bold transition-colors';
+        const isPlaying = state.slidersActive.has(name);
+        playBtn.textContent = isPlaying ? '❚❚' : '▶';
+        playBtn.onclick = () => {
+          if (state.slidersActive.has(name)) {
+            stopSliderAnim(name);
+            playBtn.textContent = '▶';
+          } else {
+            startSliderAnim(name);
+            playBtn.textContent = '❚❚';
+          }
+        };
+
+        const label = document.createElement('span');
+        label.className = 'font-math italic font-semibold text-base';
+        label.textContent = `${name} =`;
+
+        const numInput = document.createElement('input');
+        numInput.type = 'number';
+        numInput.step = meta.step;
+        numInput.value = Number(state.params[name].toFixed(2));
+        numInput.dataset.sliderNum = name;
+        numInput.className = 'w-16 px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-semibold tabular-nums';
+        numInput.oninput = () => {
+          const val = parseFloat(numInput.value);
+          if (!Number.isNaN(val)) {
+            state.params[name] = val;
+            rangeInput.value = val;
+            render();
+          }
+        };
+
+        left.append(playBtn, label, numInput);
+
+        const right = document.createElement('div');
+        right.className = 'flex items-center gap-1';
+
+        const speedSel = document.createElement('select');
+        speedSel.className = 'h-6 px-1 rounded bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[10px] font-semibold';
+        [0.25, 0.5, 1, 2, 4].forEach((spd) => {
+          const opt = document.createElement('option');
+          opt.value = spd;
+          opt.textContent = `${spd}x`;
+          if (meta.speed === spd) opt.selected = true;
+          speedSel.appendChild(opt);
+        });
+        speedSel.onchange = () => { meta.speed = parseFloat(speedSel.value); };
+
+        const loopBtn = document.createElement('button');
+        loopBtn.type = 'button';
+        loopBtn.title = 'Toggle Bounce / Loop';
+        loopBtn.className = 'h-6 px-1.5 rounded bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[11px] font-bold';
+        loopBtn.textContent = meta.mode === 'bounce' ? '⇄' : '→';
+        loopBtn.onclick = () => {
+          meta.mode = meta.mode === 'bounce' ? 'loop' : 'bounce';
+          loopBtn.textContent = meta.mode === 'bounce' ? '⇄' : '→';
+        };
+
+        right.append(speedSel, loopBtn);
+        top.append(left, right);
+
+        const rangeRow = document.createElement('div');
+        rangeRow.className = 'flex items-center gap-2';
+
+        const minLabel = document.createElement('span');
+        minLabel.className = 'text-[10px] text-slate-400 tabular-nums';
+        minLabel.textContent = meta.min;
+
+        const rangeInput = document.createElement('input');
+        rangeInput.type = 'range';
+        rangeInput.min = meta.min;
+        rangeInput.max = meta.max;
+        rangeInput.step = meta.step;
+        rangeInput.value = state.params[name];
+        rangeInput.dataset.sliderRange = name;
+        rangeInput.className = 'wink-slider flex-1';
+        rangeInput.oninput = () => {
+          const val = parseFloat(rangeInput.value);
+          state.params[name] = val;
+          numInput.value = Number(val.toFixed(2));
+          render();
+        };
+
+        const maxLabel = document.createElement('span');
+        maxLabel.className = 'text-[10px] text-slate-400 tabular-nums';
+        maxLabel.textContent = meta.max;
+
+        rangeRow.append(minLabel, rangeInput, maxLabel);
+        card.append(top, rangeRow);
+        sliderContainerEl.appendChild(card);
+      });
+    }
+
+    // ---------- Expression List Rendering ----------
+    function renderExpressionList() {
+      expressionListEl.innerHTML = '';
+
+      state.expressions.forEach((expr, idx) => {
+        const row = document.createElement('div');
+        row.className = `flex items-stretch transition-colors ${state.activeExprId === expr.id ? 'bg-blue-50/40 dark:bg-blue-950/20' : ''}`;
+
+        // Left Color & Index Gutter
+        const gutter = document.createElement('div');
+        gutter.className = 'w-11 shrink-0 flex flex-col items-center justify-center gap-1 py-2 border-r border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/60';
+
+        const num = document.createElement('span');
+        num.className = 'text-[10px] font-semibold text-slate-400';
+        num.textContent = idx + 1;
+
+        const dot = document.createElement('button');
+        dot.type = 'button';
+        dot.title = expr.visible ? 'Hide curve' : 'Show curve';
+        dot.className = 'w-5 h-5 rounded-full border-2 transition-transform hover:scale-110';
+        dot.style.borderColor = expr.color;
+        dot.style.backgroundColor = expr.visible ? expr.color : 'transparent';
+        dot.onclick = (e) => {
+          e.stopPropagation();
+          expr.visible = !expr.visible;
+          dot.style.backgroundColor = expr.visible ? expr.color : 'transparent';
+          render();
+        };
+
+        gutter.append(num, dot);
+
+        // Input Area
+        const inputWrap = document.createElement('div');
+        inputWrap.className = 'flex-1 min-w-0 px-3 py-2 flex flex-col justify-center';
+
+        const editorStack = document.createElement('div');
+        editorStack.className = 'expr-stack';
+
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.value = expr.text;
+        input.className = 'expr-input-overlay';
+        input.autocomplete = 'off';
+        input.spellcheck = false;
+
+        const display = document.createElement('div');
+        display.className = 'expr-pretty-display text-slate-900 dark:text-slate-100';
+
+        const syncDisplay = (isFocused) => {
+          if (!expr.text) {
+            const ph = state.mode === 'complex'
+              ? "Don't be shy, drop a complex locus here"
+              : "Don't be shy, drop a function here";
+            display.innerHTML = isFocused
+              ? `<span class="math-caret"></span><span class="expr-placeholder ml-1">${ph}</span>`
+              : `<span class="expr-placeholder">${ph}</span>`;
+          } else {
+            display.innerHTML = renderPrettyMath(expr.text, isFocused);
+          }
+        };
+
+        // Error Tooltip Wrapper
+        const errorWrap = document.createElement('div');
+        errorWrap.className = 'relative hidden mt-1 err-tooltip-wrap inline-flex items-center gap-1 text-[11px] text-rose-500 font-medium';
+        errorWrap.innerHTML = `
+          <span class="inline-flex items-center justify-center w-3.5 h-3.5 rounded-full bg-rose-500 text-white text-[9px] font-bold">!</span>
+          <span data-err-text></span>
+        `;
+
+        // Plane Mismatch Warning
+        const modeWarnWrap = document.createElement('div');
+        modeWarnWrap.className = 'mt-1 hidden items-center justify-between gap-2 px-2 py-1 rounded-md bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800/70 text-[10px] text-amber-800 dark:text-amber-300';
+        const modeWarnText = document.createElement('span');
+        const modeSwitchBtn = document.createElement('button');
+        modeSwitchBtn.type = 'button';
+        modeSwitchBtn.className = 'shrink-0 px-2 py-0.5 rounded bg-amber-500 hover:bg-amber-600 text-white font-semibold transition-colors';
+        modeSwitchBtn.onclick = (e) => {
+          e.stopPropagation();
+          const target = modeSwitchBtn.dataset.targetMode;
+          if (!target) return;
+          state.mode = target;
+          state.view.centerX = target === 'complex' ? 1.5 : 0;
+          state.view.centerY = 0;
+          updateModeButtons();
+          buildKeyboard();
+          renderExpressionList();
+        };
+        modeWarnWrap.append(modeWarnText, modeSwitchBtn);
+
+        // Calc Result Badge
+        const calcBadge = document.createElement('div');
+        calcBadge.dataset.calcBadge = expr.id;
+        calcBadge.className = 'hidden self-end mt-1 px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-math font-semibold tabular-nums';
+
+        const updateErr = () => {
+          const t = errorWrap.querySelector('[data-err-text]');
+          if (expr.error) {
+            if (t) t.textContent = expr.error;
+            errorWrap.classList.remove('hidden');
+          } else {
+            errorWrap.classList.add('hidden');
+          }
+        };
+
+        input.onfocus = () => {
+          state.activeExprId = expr.id;
+          syncDisplay(true);
+        };
+        input.onblur = () => {
+          syncDisplay(false);
+        };
+        input.oninput = () => {
+          autoConvertPi(input);
+          expr.text = input.value;
+          syncDisplay(true);
+          compileAll();
+          updateErr();
+          updateModeMismatchWarning(expr, modeWarnWrap);
+          render();
+        };
+
+        editorStack.append(input, display);
+        inputWrap.append(editorStack, errorWrap, modeWarnWrap, calcBadge);
+        syncDisplay(false);
+        updateErr();
+        updateModeMismatchWarning(expr, modeWarnWrap);
+
+        // Delete button
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.title = 'Remove';
+        delBtn.className = 'px-2.5 text-slate-400 hover:text-rose-500 text-lg leading-none transition-colors';
+        delBtn.textContent = '×';
+        delBtn.onclick = () => {
+          if (state.expressions.length === 1) {
+            expr.text = '';
+          } else {
+            state.expressions = state.expressions.filter((e) => e.id !== expr.id);
+          }
+          renderExpressionList();
+        };
+
+        row.append(gutter, inputWrap, delBtn);
+        expressionListEl.appendChild(row);
+      });
+
+      compileAll();
+      renderSliders();
+      render();
+    }
+
+    addExprBtn.addEventListener('click', () => {
+      const id = state.nextId++;
+      const color = COLORS[(id - 1) % COLORS.length];
+      state.expressions.push({ id, text: '', color, visible: true, error: null, compiled: null, calcValue: null });
+      state.activeExprId = id;
+      renderExpressionList();
+    });
+
+    clearAllBtn.addEventListener('click', () => {
+      resetToHomePage();
+    });
+
+    // ---------- Adaptive Math Keyboard ----------
+    toggleKeypadBtn.addEventListener('click', () => {
+      mathKeypad.classList.toggle('keypad-closed');
+    });
+    keypadCategory.addEventListener('change', buildKeyboard);
+
+    function insertToken(token) {
+      const expr = state.expressions.find((e) => e.id === state.activeExprId) || state.expressions[0];
+      if (!expr) return;
+      if (token === 'BKSP') {
+        expr.text = expr.text.slice(0, -1);
+      } else if (token === 'CLR') {
+        expr.text = '';
+      } else {
+        expr.text += token;
+      }
+      renderExpressionList();
+    }
+
+    function makeKbBtn(label, value, extraCls = '') {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = label;
+      btn.className = `h-11 px-2 rounded-lg border text-sm font-semibold active:scale-95 transition-all flex items-center justify-center select-none shadow-sm ${extraCls}`;
+      btn.onclick = () => insertToken(value);
+      return btn;
+    }
+
+    function buildKeyboard() {
+      const cat = keypadCategory.value;
+      const isComplex = state.mode === 'complex';
+      if (optComplex) optComplex.hidden = !isComplex;
+
+      mathKeypad.innerHTML = '';
+      const grid = document.createElement('div');
+
+      const numCls = 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-700 font-math text-base';
+      const varCls = 'bg-white dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 font-math italic text-base';
+      const opCls = 'bg-blue-50 dark:bg-blue-950/60 border-blue-200 dark:border-blue-800/80 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/60 font-math text-base';
+      const fnCls = 'bg-slate-50 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-blue-50 dark:hover:bg-slate-700 font-math';
+      const actionCls = 'bg-rose-50 dark:bg-rose-950/50 border-rose-200 dark:border-rose-800/70 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-900/50 font-semibold';
+
+      if (cat === 'main') {
+        grid.className = isComplex ? 'grid grid-cols-6 gap-2' : 'grid grid-cols-5 gap-2';
+        const keys = isComplex
+          ? [
+              ['z', 'z'], ['i', 'i'], ['(', '('], [')', ')'], ['^', '^'], ['⌫', 'BKSP'],
+              ['7', '7'], ['8', '8'], ['9', '9'], ['/', '/'], ['x', 'x'], ['y', 'y'],
+              ['4', '4'], ['5', '5'], ['6', '6'], ['×', '*'], ['π', 'π'], ['e', 'e'],
+              ['1', '1'], ['2', '2'], ['3', '3'], ['−', '-'], ['√', 'sqrt('], ['=', '='],
+              ['0', '0'], ['.', '.'], ['+', '+'], ['<', '<'], ['>', '>'], ['C', 'CLR']
+            ]
+          : [
+              ['x', 'x'], ['y', 'y'], ['(', '('], [')', ')'], ['⌫', 'BKSP'],
+              ['7', '7'], ['8', '8'], ['9', '9'], ['/', '/'], ['^', '^'],
+              ['4', '4'], ['5', '5'], ['6', '6'], ['×', '*'], ['π', 'π'],
+              ['1', '1'], ['2', '2'], ['3', '3'], ['−', '-'], ['√', 'sqrt('],
+              ['0', '0'], ['.', '.'], ['+', '+'], ['=', '='], ['C', 'CLR']
+            ];
+        keys.forEach(([l, v]) => {
+          const isAccent = ['BKSP', 'CLR'].includes(v);
+          const isOp = ['/', '*', '-', '+', '=', '^', '<', '>', '(', ')'].includes(v);
+          const isNum = /^[0-9.]$/.test(v);
+          const isVar = ['x', 'y', 'z', 'i'].includes(v);
+          const cls = isAccent ? actionCls : isOp ? opCls : isNum ? numCls : isVar ? varCls : fnCls;
+          grid.appendChild(makeKbBtn(l, v, cls));
+        });
+      } else if (cat === 'abc') {
+        grid.className = 'grid grid-cols-7 gap-1.5';
+        'abcdefghijklmnopqrstuvwxyz'.split('').forEach((ch) => {
+          grid.appendChild(makeKbBtn(ch, ch, varCls));
+        });
+        grid.appendChild(makeKbBtn('⌫', 'BKSP', `col-span-2 ${actionCls}`));
+      } else if (cat === 'trig') {
+        grid.className = 'grid grid-cols-3 gap-2';
+        [
+          ['sin', 'sin('], ['cos', 'cos('], ['tan', 'tan('],
+          ['csc', 'csc('], ['sec', 'sec('], ['cot', 'cot('],
+          ['sin⁻¹', 'asin('], ['cos⁻¹', 'acos('], ['tan⁻¹', 'atan('],
+          ['csc⁻¹', 'acsc('], ['sec⁻¹', 'asec('], ['cot⁻¹', 'acot('],
+          ['sinh', 'sinh('], ['cosh', 'cosh('], ['tanh', 'tanh(']
+        ].forEach(([l, v]) => {
+          grid.appendChild(makeKbBtn(l, v, fnCls));
+        });
+      } else if (cat === 'complex') {
+        grid.className = 'grid grid-cols-3 gap-2';
+        [['z', 'z'], ['i', 'i'], ['arg(z)', 'arg(z)'], ['Re(z)', 'Re(z)'], ['Im(z)', 'Im(z)'], ['conj(z)', 'conj(z)']].forEach(([l, v]) => {
+          grid.appendChild(makeKbBtn(l, v, ['z', 'i'].includes(v) ? varCls : fnCls));
+        });
+      } else if (cat === 'calc') {
+        grid.className = 'grid grid-cols-3 gap-2';
+        [['d/dx', 'd/dx('], ['∫ int', 'int('], ['ln', 'ln('], ['log', 'log('], ['exp', 'exp('], ['√', 'sqrt(']].forEach(([l, v]) => {
+          grid.appendChild(makeKbBtn(l, v, fnCls));
+        });
+      } else if (cat === 'misc') {
+        grid.className = 'grid grid-cols-4 gap-2';
+        [['π', 'π'], ['e', 'e'], ['|x|', 'abs('], ['^2', '^2'], ['<', '<'], ['>', '>'], [',', ','], ['⌫', 'BKSP']].forEach(([l, v]) => {
+          const cls = v === 'BKSP' ? actionCls : ['^2', '<', '>', ','].includes(v) ? opCls : fnCls;
+          grid.appendChild(makeKbBtn(l, v, cls));
+        });
+      }
+
+      mathKeypad.appendChild(grid);
+    }
+
+    // ---------- Graph Canvas Rendering ----------
+    function resizeCanvas() {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+      canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      render();
+    }
+
+    function worldToScreen(x, y, w, h) {
+      return [
+        w / 2 + (x - state.view.centerX) * state.view.scale,
+        h / 2 - (y - state.view.centerY) * state.view.scale
+      ];
+    }
+
+    function screenToWorld(sx, sy, w, h) {
+      return [
+        (sx - w / 2) / state.view.scale + state.view.centerX,
+        -(sy - h / 2) / state.view.scale + state.view.centerY
+      ];
+    }
+
+    function render() {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const w = rect.width;
+      const h = rect.height;
+      if (w <= 0 || h <= 0) return;
+
+      const isDark = document.documentElement.classList.contains('dark');
+      ctx.fillStyle = isDark ? '#020617' : '#ffffff';
+      ctx.fillRect(0, 0, w, h);
+
+      // Grid step
+      const rawStep = 80 / state.view.scale;
+      const mag = Math.pow(10, Math.floor(Math.log10(rawStep)));
+      const norm = rawStep / mag;
+      const step = norm < 2 ? mag : norm < 5 ? 2 * mag : 5 * mag;
+
+      const [minX, maxY] = screenToWorld(0, 0, w, h);
+      const [maxX, minY] = screenToWorld(w, h, w, h);
+
+      // Grid lines
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = isDark ? 'rgba(148, 163, 184, 0.14)' : 'rgba(148, 163, 184, 0.25)';
+      ctx.beginPath();
+      for (let gx = Math.floor(minX / step) * step; gx <= maxX; gx += step) {
+        const [sx] = worldToScreen(gx, 0, w, h);
+        ctx.moveTo(sx, 0);
+        ctx.lineTo(sx, h);
+      }
+      for (let gy = Math.floor(minY / step) * step; gy <= maxY; gy += step) {
+        const [, sy] = worldToScreen(0, gy, w, h);
+        ctx.moveTo(0, sy);
+        ctx.lineTo(w, sy);
+      }
+      ctx.stroke();
+
+      // Main Axes
+      const [axX, axY] = worldToScreen(0, 0, w, h);
+      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = isDark ? 'rgba(226, 232, 240, 0.6)' : 'rgba(30, 41, 59, 0.6)';
+      ctx.beginPath();
+      ctx.moveTo(0, axY);
+      ctx.lineTo(w, axY);
+      ctx.moveTo(axX, 0);
+      ctx.lineTo(axX, h);
+      ctx.stroke();
+
+      // Axis labels
+      ctx.fillStyle = isDark ? 'rgba(203, 213, 225, 0.7)' : 'rgba(71, 85, 105, 0.8)';
+      ctx.font = '600 11px Urbanist, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      for (let gx = Math.floor(minX / step) * step; gx <= maxX; gx += step) {
+        if (Math.abs(gx) < step * 0.01) continue;
+        const [sx] = worldToScreen(gx, 0, w, h);
+        ctx.fillText(Number(gx.toFixed(2)), sx, Math.min(Math.max(axY + 5, 4), h - 18));
+      }
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+      for (let gy = Math.floor(minY / step) * step; gy <= maxY; gy += step) {
+        if (Math.abs(gy) < step * 0.01) continue;
+        const [, sy] = worldToScreen(0, gy, w, h);
+        ctx.fillText(Number(gy.toFixed(2)), Math.min(Math.max(axX - 6, 30), w - 6), sy);
+      }
+
+      // Axis names in Argand mode
+      if (state.mode === 'complex') {
+        ctx.font = '700 12px Urbanist, sans-serif';
+        ctx.textAlign = 'right';
+        ctx.fillText('Re(z)', w - 10, Math.min(Math.max(axY - 12, 16), h - 16));
+        ctx.textAlign = 'left';
+        ctx.fillText('Im(z)', Math.min(Math.max(axX + 8, 10), w - 45), 16);
+      }
+
+      // Plot expressions
+      state.expressions.forEach((expr) => {
+        if (!expr.visible || !expr.compiled) return;
+        ctx.strokeStyle = expr.color;
+        ctx.lineWidth = 2.6;
+        ctx.lineJoin = 'round';
+        ctx.lineCap = 'round';
+
+        if (expr.compiled.type === 'explicit') {
+          ctx.beginPath();
+          let started = false;
+          let prevY = null;
+          for (let px = 0; px <= w; px += 1.5) {
+            const [wx] = screenToWorld(px, 0, w, h);
+            const wy = expr.compiled.fn(wx);
+            if (!Number.isFinite(wy)) {
+              started = false;
+              prevY = null;
+              continue;
+            }
+            const [, sy] = worldToScreen(wx, wy, w, h);
+            if (prevY !== null && Math.abs(sy - prevY) > h * 1.2) {
+              started = false;
+            }
+            if (!started) {
+              ctx.moveTo(px, sy);
+              started = true;
+            } else {
+              ctx.lineTo(px, sy);
+            }
+            prevY = sy;
+          }
+          ctx.stroke();
+        } else {
+          // Implicit sampling grid
+          ctx.fillStyle = expr.color;
+          const cell = 4;
+          const eps = (cell / state.view.scale) * 0.9;
+          for (let px = 0; px < w; px += cell) {
+            for (let py = 0; py < h; py += cell) {
+              const [wx, wy] = screenToWorld(px, py, w, h);
+              const v = expr.compiled.fn(wx, wy);
+              if (Number.isFinite(v) && Math.abs(v) < eps) {
+                ctx.fillRect(px, py, 2.5, 2.5);
+              }
+            }
+          }
+        }
+      });
+    }
+
+    // ---------- Pan & Zoom Interactions ----------
+    canvas.addEventListener('pointerdown', (e) => {
+      state.drag.active = true;
+      state.drag.startX = e.clientX;
+      state.drag.startY = e.clientY;
+      state.drag.startCX = state.view.centerX;
+      state.drag.startCY = state.view.centerY;
+      canvas.setPointerCapture(e.pointerId);
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const [wx, wy] = screenToWorld(e.clientX - rect.left, e.clientY - rect.top, rect.width, rect.height);
+      coordReadout.textContent = state.mode === 'complex'
+        ? `${wx.toFixed(2)} ${wy >= 0 ? '+' : '−'} ${Math.abs(wy).toFixed(2)}i`
+        : `(${wx.toFixed(2)}, ${wy.toFixed(2)})`;
+
+      if (!state.drag.active) return;
+      state.view.centerX = state.drag.startCX - (e.clientX - state.drag.startX) / state.view.scale;
+      state.view.centerY = state.drag.startCY + (e.clientY - state.drag.startY) / state.view.scale;
+      render();
+    });
+
+    canvas.addEventListener('pointerup', () => { state.drag.active = false; });
+    canvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const factor = e.deltaY < 0 ? 1.12 : 0.89;
+      state.view.scale = Math.min(800, Math.max(8, state.view.scale * factor));
+      render();
+    }, { passive: false });
+
+    zoomInBtn.addEventListener('click', () => {
+      state.view.scale = Math.min(800, state.view.scale * 1.25);
+      render();
+    });
+    zoomOutBtn.addEventListener('click', () => {
+      state.view.scale = Math.max(8, state.view.scale * 0.8);
+      render();
+    });
+    resetViewBtn.addEventListener('click', () => {
+      state.view.centerX = state.mode === 'complex' ? 1.5 : 0;
+      state.view.centerY = 0;
+      state.view.scale = 58;
+      render();
+    });
+
+    // ---------- Boot ----------
+    window.addEventListener('resize', resizeCanvas);
+    window.addEventListener('load', () => {
+      updateModeButtons();
+      buildKeyboard();
+      renderExpressionList();
+      resizeCanvas();
+    });
+  </script>
+</body>
+</html>
